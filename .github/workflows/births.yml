@@ -1,0 +1,42 @@
+name: დაბადების თარიღები (ნუმეროლოგია)
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"   # ყოველ ორშაბათს — ახალი მოთამაშეებისთვის
+  workflow_dispatch:
+    inputs:
+      max_req:
+        description: "მაქსიმუმ რამდენი მოთხოვნა"
+        required: false
+        default: "2500"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  births:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: თარიღების წამოღება
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          MAX_REQ: ${{ github.event.inputs.max_req }}
+        run: python scripts/fetch_births.py
+      - name: შენახვა რეპოში
+        run: |
+          git config user.name "sportstats-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/births.json
+          git diff --cached --quiet && echo "ცვლილება არ არის" && exit 0
+          git commit -m "დაბადების თარიღები $(date -u +%Y-%m-%d)"
+          git pull --rebase -q
+          git push

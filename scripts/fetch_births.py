@@ -98,6 +98,10 @@ def wikidata_founded(name, country, year):
     return "", ""
 
 
+def save(out):
+    json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+
+
 def main():
     if not KEY:
         print("❌ API_FOOTBALL_KEY არ არის")
@@ -151,6 +155,8 @@ def main():
                 b = ddmmyyyy((r.get("player", {}).get("birth") or {}).get("date"))
                 if b:
                     out["p"][pid] = b
+            if used % 100 == 0:
+                save(out)
     except RuntimeError as e:
         print("შეჩერდა:", e)
 
@@ -172,6 +178,7 @@ def main():
                 pass
     todo = [t for t in teams if t not in out["t"] and t not in out["tn"]]
     print(f"გუნდები დაარსების თარიღის გარეშე: {len(todo)}")
+    save(out)
     for tid in todo:
         try:
             d = api("teams", id=tid)
@@ -186,6 +193,8 @@ def main():
         else:
             out["tn"][tid] = f"ვერ ვიპოვე ({name}, {country}, {year or '?'})"
         print(f"  {name}: {date or '—'}")
+        if len(out["tn"]) % 20 == 0:
+            save(out)
 
     json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     print(f"მზადაა: მოთამაშეები {len(out['p'])}, გუნდები {len(out['t'])}, მოთხოვნები {used}")

@@ -20,7 +20,7 @@ concurrency:
 jobs:
   births:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,8 +30,9 @@ jobs:
         env:
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           MAX_REQ: ${{ github.event.inputs.max_req }}
-        run: python scripts/fetch_births.py
+        run: timeout 85m python scripts/fetch_births.py || true
       - name: შენახვა რეპოში
+        if: always()
         run: |
           git config user.name "sportstats-bot"
           git config user.email "actions@users.noreply.github.com"

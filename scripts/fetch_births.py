@@ -137,6 +137,8 @@ def main():
                         out["p"][str(pl["id"])] = b
                         pids.discard(str(pl["id"]))
                 page += 1
+                if used % 100 == 0:
+                    json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
             print(f"  {code} {season}: გვერდები {pages}, დარჩა {len(pids)} | მოთხოვნები {used}")
         # 2) დანარჩენი სათითაოდ
         rest = sorted({p for v in need.values() for p in v if p not in out["p"]})

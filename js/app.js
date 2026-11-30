@@ -1,9 +1,10 @@
 // ===================== SportStats — ინტერფეისი =====================
-import { DB, indexData, predict, teamRows, aggregate, isFin, playerLines, playerTotals, refereeStats, injuriesNear } from './engine.js?v=202611271029';
-import { buildMarkets, aiPicks, explain, checkItem, tn, pickName, oddsFor, valuePicks, BOOK } from './markets.js?v=202611271029';
-import { traits, patterns, keyAbsences, standings, restInfo, motivation, coachInfo, scenarios } from './insights.js?v=202611271029';
-import { REL } from './reliability.js?v=202611271029';
-import { NUM, loadNumerology, findClub, findPlayer, findPlayerAnywhere, base, combine, dayBase, fmtDate } from './numerology.js?v=202611271029';
+import { DB, indexData, predict, teamRows, aggregate, isFin, playerLines, playerTotals, refereeStats, injuriesNear } from './engine.js?v=202611301615';
+import { buildMarkets, aiPicks, explain, checkItem, tn, pickName, oddsFor, valuePicks, BOOK } from './markets.js?v=202611301615';
+import { traits, patterns, keyAbsences, standings, restInfo, motivation, coachInfo, scenarios } from './insights.js?v=202611301615';
+import { REL } from './reliability.js?v=202611301615';
+import { lifePath, personalYear, MEAN, K16, score, matchNum, teamDate, coachAt, playerDate } from './numsport.js?v=202611301615';
+import { NUM, loadNumerology, findClub, findPlayer, findPlayerAnywhere, base, combine, dayBase, fmtDate } from './numerology.js?v=202611301615';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -116,7 +117,9 @@ async function boot() {
   let state = {}; try { state = await j(BASE + 'state.json'); } catch (e) { }
   try { DB.h2h = await j('data/h2h.json'); } catch (e) { DB.h2h = {}; }
   try { DB.odds = ARCH ? {} : await j('data/odds.json'); } catch (e) { DB.odds = {}; }
-  try { DB.coaches = ARCH ? {} : await j('data/coaches.json'); } catch (e) { DB.coaches = {}; }
+  try { DB.coachesAll = await j('data/coaches.json'); } catch (e) { DB.coachesAll = {}; }
+  DB.coaches = ARCH ? {} : DB.coachesAll;
+  try { DB.births = await j('data/births.json'); } catch (e) { DB.births = { p: {}, t: {} }; }
   const comps = {}, players = {}, inj = {};
   await Promise.all(cfg.competitions.map(async c => {
     try { comps[c.code] = await j(`${BASE}comp/${c.code}.json`); } catch (e) { }
@@ -363,12 +366,31 @@ function matchView(id) {
   return h;
 }
 
+// ---------- ნუმეროლოგია: Life Path / პირადი წელი
+const nTag = (r, s) => r ? `<span class="nn${s > 0 ? ' p' : s < 0 ? ' n' : ''}${r.v > 9 ? ' m' : ''}${r.k16 ? ' k' : ''}" title="${esc((MEAN[r.v]?.name || '') + (r.k16 ? ' · 16 — ნგრევა' : ''))}">${esc(r.t)}</span>` : '<span class="mut">—</span>';
+const sTag = s => s == null ? '<span class="mut">—</span>' : `<b class="${s > 0 ? 'okc' : s < 0 ? 'noc' : 'mut'}">${s > 0 ? '+' : ''}${Number.isInteger(s) ? s : s.toFixed(1)}</b>`;
 function numSentence(f) {
-  const ch = findClub(tn(f.h)), ca = findClub(tn(f.a));
-  if (!ch || !ca || !ch.date || !ca.date) return '';
-  const d = dayBase(f.d), nh = combine(base(ch.date), d), na = combine(base(ca.date), d);
-  return `ნუმეროლოგიურად ${tn(f.h)}-ს მატჩის დღეს უწევს <b>${esc(nh)}</b>, ${tn(f.a)}-ს — <b>${esc(na)}</b>. <span class="mut">(რიცხვების მნიშვნელობებს და თავსებადობის წესებს მოგვიანებით დავამატებთ.)</span>`;
+  const N = matchNum(f); if (N.diff == null) return '';
+  const nm = { '1': `${tn(f.h)}-ის მოგება`, '2': `${tn(f.a)}-ის მოგება`, 'X': 'თანაბარი (ფრე)', '1X': `${tn(f.h)} ან ფრე`, 'X2': `${tn(f.a)} ან ფრე` };
+  let t = `ნუმეროლოგიური ბალანსი: ${esc(tn(f.h))} ${sTag(N.h.bal)} · ${esc(tn(f.a))} ${sTag(N.a.bal)} → <b>${esc(N.lean)}</b> (${esc(nm[N.lean])}).`;
+  const luck = [...N.h.lucky, ...N.a.lucky].map(p => p.name);
+  if (luck.length) t += ` 🍀 7 პირად წელში: ${esc(luck.slice(0, 5).join(', '))}${luck.length > 5 ? ` +${luck.length - 5}` : ''}.`;
+  const k = [N.h, N.a].flatMap(T => [T.club, T.coach, ...T.players]).filter(e => e.py?.k16).map(e => e.name);
+  if (k.length) t += ` ⚠️ 16/7: ${esc(k.slice(0, 4).join(', '))}.`;
+  return t;
 }
+function numLegend() {
+  return `<details class="scen"><summary>📖 რიცხვების მნიშვნელობები</summary><table class="tbl small"><thead><tr><th>#</th><th>მირიანის ახსნა</th><th>კლასიკური</th><th>პირადი წელი</th><th>ქულა</th></tr></thead><tbody>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 22, 33].map(n => { const M = MEAN[n];
+    const sc = n === 9 ? 'კლუბი +1 · მოთ. LP 0 · მოთ. PY −1' : n === 7 ? '+2 (16/7 → −2)' : String(score({ v: n }, 'player', 'lp')).replace(/^(\d)/, '+$1');
+    return `<tr><td><b>${n > 9 ? `${n}/${n === 11 ? 2 : n === 22 ? 4 : 6}` : n}</b><br><small>${esc(M.name)}</small></td><td>${esc(M.mine)}${M.note ? `<br><span class="mut">${esc(M.note)}</span>` : ''}${n === 7 ? `<br><span class="noc">${esc(K16)}</span>` : ''}</td><td class="mut">${esc(M.cl)}</td><td class="mut">${esc(M.py || 'ითვლება 6-ად')}</td><td>${sc}</td></tr>`; }).join('')}</tbody></table>
+    <div class="mut small">Life Path — დაბადების თარიღიდან (დღე, თვე, წელი ცალ-ცალკე). პირადი წელი — დღე + თვე + მატჩის წელი. ბალანსი = 25% კლუბი + 25% მწვრთნელი + 50% შემადგენლობის საშუალო (თითოეულზე LP ქულა + PY ქულა).</div></details>`;
+}
+function numRows(list, d, yb) {
+  return list.map(e => { const b = base(e.dt); const s1 = e.lp ? score(e.lp, e.kind, 'lp') : null, s2 = e.py ? score(e.py, e.kind, 'py') : null;
+    return `<tr class="${e.kind !== 'player' ? 'lead' : ''}"><td>${e.kind === 'club' ? 'გუნდი' : e.kind === 'coach' ? 'მწვრთნელი' : ''}</td><td>${e.pid ? `<a href="#/p/${e.pid}">${esc(e.name)}</a>` : esc(e.name || '')}</td><td>${esc(e.dt ? fmtAny(e.dt) : '—')}</td><td>${b ? esc(b.t) : ''}</td><td class="dg">${b && d ? esc(combine(b, d)) : ''}</td><td class="yr">${b && yb ? esc(combine(b, yb)) : ''}</td><td>${nTag(e.lp, s1)}</td><td>${nTag(e.py, s2)}</td><td>${sTag(e.s)}</td></tr>`; }).join('');
+}
+const fmtAny = dt => /^\d{4}-/.test(dt) ? fmtDate(dt) : dt;
+const NUMHEAD = '<thead><tr><th></th><th>სახელი</th><th>თარიღი</th><th>ნუმ.</th><th>დღე</th><th>წელი</th><th title="Life Path">LP</th><th title="პირადი წელი">PY</th><th>ქულა</th></tr></thead>';
 
 function overview(f, pr, mk, picks) {
   let h = `<div class="grid2"><div>`;
@@ -376,14 +398,14 @@ function overview(f, pr, mk, picks) {
   if (!picks.length) h += `<div class="empty sm">ამ მატჩზე ${Math.round(MIN * 100)}%-ზე მაღალი ალბათობის ფსონი ვერ მოიძებნა.</div>`;
   for (const p of picks) {
     const c = checkItem(f, p);
-    h += `<div class="pick"><div class="ph">${addBtn(f, p)}<span class="pct big ${pcls(p.p)}">${P(p.p)}</span><div><b>${esc(pickName(p))}</b><small>${esc(p.group)} ${relTag(p)}</small>${blendTag(p)}</div>${p.odd ? `<span class="oddbox"><b>${p.odd.toFixed(2)}</b><small>${esc(p.book)}${p.value > 0.02 ? ` · value +${Math.round(p.value * 100)}%` : ''}</small></span>` : p.est ? `<span class="oddbox"><b class="mut">~${p.est.toFixed(2)}</b><small>სამართლიანი (ბუკ. ხაზი არ არის)</small></span>` : ''}${c == null ? '' : `<span class="ck ${c ? 'ok' : 'no'}">${c ? '✅ გამართლდა' : '❌ ვერ გამართლდა'}</span>`}</div>
+    h += `<div class="pick"><div class="ph">${addBtn(f, p)}<span class="pct big ${pcls(p.p)}">${P(p.p)}</span><div><b>${esc(pickName(p))}</b><small>${esc(p.group)} ${relTag(p)}</small>${blendTag(p)}</div>${p.odd ? `<span class="oddbox"><b>${p.odd.toFixed(2)}</b><small>${esc(p.book)}${p.value > 0.02 ? ` · value +${Math.round(p.value * 100)}%` : ''}</small></span>` : p.est ? `<span class="oddbox"><b class="mut">~${p.est.toFixed(2)}</b><small>${p.estLine ? 'შეფასება · API-ში მხოლოდ მთავარი ხაზია' : 'სამართლიანი (ბუკ. ხაზი არ არის)'}</small></span>` : ''}${c == null ? '' : `<span class="ck ${c ? 'ok' : 'no'}">${c ? '✅ გამართლდა' : '❌ ვერ გამართლდა'}</span>`}</div>
       <p>${esc(explainPick(pr, p))}</p></div>`;
   }
   const vp = pred(f).vpicks;
   if (vp.length) h += `</div><div class="card"><h3>💎 Value ფსონები <small>(1.50–2.50, მოდელი > ბუკმეკერი)</small></h3>${vp.map(p => { const c = checkItem(f, p);
     return `<div class="pick"><div class="ph">${addBtn(f, p)}<span class="pct big ${pcls(p.p)}">${P(p.p)}</span><div><b>${esc(pickName(p))}</b><small>${esc(p.group)} ${relTag(p)}</small>${blendTag(p)}</div><span class="oddbox"><b>${p.odd.toFixed(2)}</b><small>${esc(p.book)} · value +${Math.round(p.value * 100)}%</small></span>${c == null ? '' : `<span class="ck ${c ? 'ok' : 'no'}">${c ? '✅' : '❌'}</span>`}</div><p>${esc(explainPick(pred(f).pr, p))}</p></div>`; }).join('')}`;
   const ns = numSentence(f);
-  if (ns) h += `<div class="pick num"><div class="ph"><span class="pct big">🔢</span><div><b>ნუმეროლოგია (1X2 / ორმაგი შანსი)</b></div></div><p>${ns}</p></div>`;
+  if (ns) h += `<div class="pick num"><div class="ph"><span class="pct big">🔢</span><div><b>ნუმეროლოგია (1X2 / ორმაგი შანსი)</b><small>Life Path + პირადი წელი · პროცენტებზე გავლენა არ აქვს</small></div></div><p>${ns}</p></div>`;
   h += `</div>`;
   // ძირითადი ალბათობები
   const kp = [['1', pr.p1], ['X', pr.px], ['2', pr.p2], ['1X', pr.p1 + pr.px], ['X2', pr.px + pr.p2], ['მეტი 2.5', pr.over(pr.tot, 2.5)], ['BTTS კი', (1 - pr.hF[0]) * (1 - pr.aF[0])], ['კუთხ. მეტი 9.5', pr.over(pr.corT, 9.5)], ['ყვით. მეტი 3.5', pr.over(pr.ycT, 3.5)]];
@@ -509,23 +531,14 @@ function h2h(f) {
 
 // -------------------------------------------------- ნუმეროლოგია
 function numerologyMatch(f) {
-  const d = dayBase(f.d), yb = base(f.d.slice(0, 4));
+  const d = dayBase(f.d), yb = base(f.d.slice(0, 4)), N = matchNum(f);
   let h = `<div class="card"><p>მატჩის თარიღი: <b>${fmtDate(f.d)}</b> → დღის რიცხვი <b>${esc(d.t)}</b> · წელი ${f.d.slice(0, 4)} → <b>${esc(yb.t)}</b></p>`;
   const ns = numSentence(f); if (ns) h += `<p>${ns}</p>`;
-  h += `</div><div class="grid2">`;
-  for (const tid of [f.h, f.a]) {
-    const c = findClub(tn(tid));
-    h += `<div class="card"><h3>${logo(tid)} ${esc(tn(tid))}</h3>`;
-    if (!c) { h += `<div class="mut small">ნუმეროლოგიის ბაზაში ვერ მოიძებნა. დაამატე ან შეასწორე სახელი Google Sheet-ში.</div></div>`; continue; }
-    const rows = [['გუნდი', c.name, c.date], ...(c.coach ? [['მწვრთნელი', c.coach[0], c.coach[1]]] : [])];
-    // ამ მატჩში მონაწილე მოთამაშეები (თუ ცნობილია), თორემ Sheet-ის შემადგენლობა
-    const lines = DB.players.m[f.i]?.filter(l => l[1] === (tid === f.h ? 0 : 1)) || [];
-    const fromMatch = lines.map(l => findPlayer(c, DB.players.names[l[0]]?.[0])).filter(Boolean);
-    const pl = fromMatch.length >= 5 ? fromMatch : c.players;
-    for (const p of pl) rows.push(['', p[0], p[1]]);
-    h += `<table class="tbl num"><thead><tr><th></th><th>სახელი</th><th>თარიღი</th><th>ნუმ.</th><th>დღე</th><th>წელი</th></tr></thead><tbody>${rows.map(([r, n, dt]) => {
-      const b = base(dt); return `<tr class="${r ? 'lead' : ''}"><td>${r}</td><td>${esc(n)}</td><td>${esc(dt || '')}</td><td>${b ? esc(b.t) : ''}</td><td class="dg">${esc(combine(b, d))}</td><td class="yr">${esc(combine(b, yb))}</td></tr>`;
-    }).join('')}</tbody></table>${fromMatch.length >= 5 ? '<div class="mut small">ნაჩვენებია ამ მატჩის მონაწილე მოთამაშეები</div>' : ''}</div>`;
+  h += numLegend() + `</div><div class="grid2">`;
+  for (const [tid, T] of [[f.h, N.h], [f.a, N.a]]) {
+    const src = T.lu.from === 'match' ? 'ამ მატჩის მოთამაშეები (≥45 წთ)' : T.lu.from === 'prev' ? `მოსალოდნელი შემადგენლობა — წინა მატჩიდან (${dlabel(T.lu.f.t)}), დაზიანებულების გარეშე` : 'შემადგენლობა უცნობია';
+    h += `<div class="card"><h3>${logo(tid)} ${esc(tn(tid))} <span style="margin-left:auto">ბალანსი ${sTag(T.bal)}</span></h3>
+      <table class="tbl num">${NUMHEAD}<tbody>${numRows([T.club, T.coach, ...T.players], d, yb)}</tbody></table><div class="mut small">${src}${T.srcClub === 'wikidata' ? ' · დაარსების თარიღი Wikidata-დან' : ''}</div></div>`;
   }
   return h + `</div>`;
 }
@@ -635,9 +648,13 @@ function teamView(tid) {
       return `<a class="mrow sm ${f.t >= before ? 'fut' : ''}" href="#/m/${f.i}"><span class="tm">${dlabel(f.t)}</span><span class="teams"><span>${logo(f.h)}${esc(tn(f.h))}</span><span>${logo(f.a)}${esc(tn(f.a))}</span></span><span class="sc">${isFin(f) ? `<b>${f.g[0]}</b><b>${f.g[1]}</b>` : ''}</span><span class="res">${r == null ? '' : `<i class="${r > 0 ? 'W' : r < 0 ? 'L' : 'D'}">${r > 0 ? 'მ' : r < 0 ? 'წ' : 'ფ'}</i>`}</span><span class="mut small">${esc(compName(f.c))}</span></a>`; }).join('')}</div>`;
   }
   if (tab === 'num') {
-    const c = findClub(T.name), d = dayBase(ST.date), yb = base(ST.date.slice(0, 4));
-    if (!c) h += `<div class="empty">ნუმეროლოგიის ბაზაში ვერ მოიძებნა</div>`;
-    else h += `<div class="card"><p>თარიღი: <b>${fmtDate(ST.date)}</b> → <b>${esc(d.t)}</b></p><table class="tbl num"><thead><tr><th></th><th>სახელი</th><th>თარიღი</th><th>ნუმ.</th><th>დღე</th><th>წელი</th></tr></thead><tbody>${[['გუნდი', c.name, c.date], ...(c.coach ? [['მწვრთნელი', ...c.coach]] : []), ...c.players.map(p => ['', ...p])].map(([r, n, dt]) => { const b = base(dt); return `<tr class="${r ? 'lead' : ''}"><td>${r}</td><td>${esc(n)}</td><td>${esc(dt)}</td><td>${b ? esc(b.t) : ''}</td><td class="dg">${esc(combine(b, d))}</td><td class="yr">${esc(combine(b, yb))}</td></tr>`; }).join('')}</tbody></table></div>`;
+    const d = dayBase(ST.date), yb = base(ST.date.slice(0, 4)), yr = +ST.date.slice(0, 4), t0 = before - 1;
+    const ent = (kind, name, dt, pid) => { const lp = lifePath(dt), py = personalYear(dt, yr); const s1 = score(lp, kind, 'lp'), s2 = score(py, kind, 'py'); return { kind, name, dt, pid, lp, py, s: s1 == null ? null : s1 + s2 }; };
+    const td = teamDate(tid), co = coachAt(tid, t0);
+    const pls = playerTotals(playerLines(tid, before)).sort((a, b) => b.min - a.min).map(p => ent('player', p.name, playerDate(String(p.pid), tid), String(p.pid)));
+    h += `<div class="card"><p>თარიღი: <b>${fmtDate(ST.date)}</b> → დღე <b>${esc(d.t)}</b> · პირადი წელი ითვლება ${yr} წლისთვის</p>${numLegend()}
+      <table class="tbl num">${NUMHEAD}<tbody>${numRows([ent('club', T.name, td?.dt), ent('coach', co?.name || '—', co?.dt), ...pls], d, yb)}</tbody></table>
+      <div class="mut small">მოთამაშეები დალაგებულია სეზონში ნათამაშები წუთებით.${td?.src === 'wikidata' ? ' დაარსების თარიღი Wikidata-დან.' : ''}</div></div>`;
   }
   return h;
 }
@@ -653,7 +670,13 @@ function playerView(pid) {
   const club = tid ? findClub(tn(tid)) : null; const np = findPlayer(club, nm[0]) || findPlayerAnywhere(nm[0])?.p;
   let h = `<div class="thead"><div><h1>${esc(nm[0])}</h1><div class="mut">${tid ? tlink(tid) : ''} · ${esc(nm[1] || '')}</div></div></div>` + dateBar();
   if (p) h += `<div class="card"><div class="kgrid wide">${[['მატჩი', p.apps], ['წუთი', p.min], ['გოლი', p.g], ['ასისტი', p.a], ['მშრალი', p.pos === 'G' || p.pos === 'D' ? p.cs : '—'], ['დარტყმა', p.sh], ['კარში', p.sot], ['ყვითელი', p.yc], ['წითელი', p.rc], ['რეიტინგი', p.rating ? p.rating.toFixed(2) : '—'], ['გოლი/90', f1(p.g / Math.max(1, p.min) * 90)]].map(([l, x]) => `<div><span>${l}</span><b>${x}</b></div>`).join('')}</div></div>`;
-  if (np) { const b = base(np[1]), d = dayBase(ST.date); h += `<div class="card"><h3>🔢 ნუმეროლოგია</h3><p>დაბადების თარიღი: <b>${esc(np[1])}</b> → <b>${esc(b?.t || '')}</b> · დღის რიცხვი (${fmtDate(ST.date)}): <b class="dg">${esc(combine(b, d))}</b> · წლის რიცხვი: <b class="yr">${esc(combine(b, base(ST.date.slice(0, 4))))}</b></p></div>`; }
+  const bdt = playerDate(String(pid), tid) || np?.[1];
+  if (bdt) { const b = base(bdt), d = dayBase(ST.date), yr = +ST.date.slice(0, 4), lp = lifePath(bdt), py = personalYear(bdt, yr), s1 = score(lp, 'player', 'lp'), s2 = score(py, 'player', 'py');
+    const M1 = MEAN[lp.v], M2 = MEAN[py.v === 33 ? 6 : py.v];
+    h += `<div class="card"><h3>🔢 ნუმეროლოგია</h3><p>დაბადების თარიღი: <b>${esc(fmtAny(bdt))}</b> → <b>${esc(b?.t || '')}</b> · დღის რიცხვი (${fmtDate(ST.date)}): <b class="dg">${esc(combine(b, d))}</b> · წლის რიცხვი: <b class="yr">${esc(combine(b, base(ST.date.slice(0, 4))))}</b></p>
+      <div class="kgrid"><div><span>Life Path</span><b>${nTag(lp, s1)}</b></div><div><span>პირადი წელი ${yr}</span><b>${nTag(py, s2)}</b></div><div><span>ქულა</span><b>${sTag(s1 + s2)}</b></div></div>
+      <p><b>Life Path ${esc(lp.t)} — ${esc(M1.name)}:</b> ${esc(M1.mine)} <span class="mut">${esc(M1.cl)}</span>${lp.v === 9 && M1.note ? ` <span class="mut">${esc(M1.note)}</span>` : ''}</p>
+      <p><b>პირადი წელი ${esc(py.t)} — ${esc(M2.name)}:</b> ${esc(M2.mine)} <span class="mut">${esc(M2.py)}</span>${py.k16 ? ` <span class="noc">${esc(K16)}</span>` : ''}</p></div>`; }
   h += `<div class="card"><table class="tbl"><thead><tr><th>თარიღი</th><th>მატჩი</th><th>წთ</th><th>გ</th><th>ა</th><th>დარტ.</th><th>ყვ.</th><th>რეიტ.</th></tr></thead><tbody>${lines.slice().reverse().map(({ f, l }) => `<tr><td>${dlabel(f.t)}</td><td><a href="#/m/${f.i}">${esc(tn(f.h))} ${f.g[0]}-${f.g[1]} ${esc(tn(f.a))}</a></td><td>${l[2]}</td><td>${l[3] || ''}</td><td>${l[4] || ''}</td><td>${l[7] || ''}</td><td>${l[5] ? '🟨' : ''}${l[6] ? '🟥' : ''}</td><td>${l[9] ?? ''}</td></tr>`).join('')}</tbody></table></div>`;
   return h;
 }

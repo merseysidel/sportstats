@@ -1,6 +1,6 @@
 // ===================== ფსონების კატალოგი + AI ფსონები (შაბლონური ტექსტით) =====================
-import { CALIB } from './calib.js?v=202611271029';
-import { DB, S, scorerProbs } from './engine.js?v=202611271029';
+import { CALIB } from './calib.js?v=202611301615';
+import { DB, S, scorerProbs } from './engine.js?v=202611301615';
 
 const fmt1 = x => x == null ? '—' : (Math.round(x * 10) / 10).toString();
 export const tn = id => DB.teams[id]?.name || '#' + id;
@@ -177,7 +177,17 @@ function oddsRaw(f, it) {
   const ou = (bet, prefix = '') => {
     const b = M[bet]; if (!b) return undefined;
     const k = `${it.dir === 'o' ? 'Over' : 'Under'} ${it.line}`, k2 = `${it.dir === 'o' ? 'Under' : 'Over'} ${it.line}`;
-    if (b[k] == null) return { absent: true };
+    if (b[k] == null) {
+      // კუთხურებზე/ბარათებზე API მხოლოდ მთავარ ხაზს იძლევა — სხვა ხაზები ქართულ ბუკმეკერებთან არის, ამიტომ „არ არსებობს“ არ ვთვლით
+      if (MAINLINE_FAMS.has(it.fam)) {
+        const ov = Object.keys(b).filter(x => x.startsWith('Over ')).map(x => +x.slice(5)).filter(x => b['Under ' + x]);
+        if (!ov.length) return { absent: true };
+        const ml = ov.reduce((a, x) => Math.abs(b['Over ' + x] - b['Under ' + x]) < Math.abs(b['Over ' + a] - b['Under ' + a]) ? x : a);
+        const fo = (1 / b['Over ' + ml]) / (1 / b['Over ' + ml] + 1 / b['Under ' + ml]);
+        return { offline: true, book, main: { line: ml, fairOver: fo } };
+      }
+      return { absent: true };
+    }
     const fair = b[k2] ? (1 / b[k]) / (1 / b[k] + 1 / b[k2]) : (1 / b[k]) / 1.07;
     return { odd: b[k], book, fair };
   };
@@ -230,6 +240,7 @@ function oddsRaw(f, it) {
 // ძირითად ბაზრებს თავისი კოეფიციენტი აქვს, დანარჩენს — ზოგადი ფორმულა (სპეციალურ ბაზრებზე დამატებით −5%).
 const CB_K = { '1': 0.0695, 'X': 0.1372, '2': 0.0888, '1X': -0.0029, '12': 0.0042, 'X2': -0.0211,
   over: 0.0328, under: 0.0545, yes: 0.0474, no: 0.0672 }, CB_SLOPE = -0.1365;
+const MAINLINE_FAMS = new Set(['cor', 'hcor', 'acor', 'yc']);
 const MAIN_FAMS = new Set(['1x2', 'dc', 'dnb', 'goals', 'btts', 'ht', 'htg', 'h2g']);
 export const BOOK = { mode: 'cb' };
 try { BOOK.mode = localStorage.getItem('ss_book') || 'cb'; } catch (e) { }
@@ -250,7 +261,7 @@ export function cbOdd(odd, fam, it) {
 }
 export function oddsFor(f, it) {
   const o = oddsRaw(f, it);
-  if (!o || !o.odd || BOOK.mode !== 'cb') return o;
+  if (!o || !o.odd || BOOK.mode !== 'cb') return o;  // offline — ხაზი მხოლოდ შეფასებით
   return { ...o, raw: o.odd, rawBook: o.book, odd: cbOdd(o.odd, it.fam, it), book: `Crystalbet ≈ (${o.book} ${o.odd.toFixed(2)})` };
 }
 
@@ -263,17 +274,28 @@ export function aiPicks(mk, min = 0.7, max = 8, f = null) {
   for (const it of all) {
     if (it.p < min || NO_PICK.has(it.fam) || it.p > 0.98) continue;
     if (f) {
-      const o = oddsFor(f, it);
-      if (o && o.absent) continue;                 // ბუკმეკერი ამ ხაზს არც კი სთავაზობს
+      let o = oddsFor(f, it);
+      if (o && o.absent) continue;
+      if (o && o.offline) {
+        // მოდელს ვამოწმებთ ბუკმეკერის მთავარ ხაზზე: თუ ძალიან ცდება, ამ ბაზარს ამ მატჩზე არ ვენდობით
+        const mp = l => { const x = all.find(y => y.fam === it.fam && y.dir === 'o' && y.line === l); return x ? (x.pm ?? x.p) : null; };
+        const L0 = o.main.line, m0 = L0 % 1 ? mp(L0) : (mp(L0 - 0.5) != null && mp(L0 + 0.5) != null ? (mp(L0 - 0.5) + mp(L0 + 0.5)) / 2 : null);
+        if (m0 == null || Math.abs(m0 - o.main.fairOver) > 0.15) continue;
+        const e = cbOdd((1 / it.p) / 1.06, it.fam, it);
+        if (e < minOdd) continue;
+        it.est = e; it.estLine = true;
+        o = null;
+      }
       if (o && o.odd < minOdd) continue;           // კოეფიციენტი ზედმეტად დაბალია
       if (o && (it.pm ?? it.p) * o.odd > 1.8) continue; // მოდელი ბუკმეკერს 80%-ზე მეტად ეწინააღმდეგება — სავარაუდოდ მოდელის შეცდომა
       if (o) { it.odd = o.odd; it.book = o.book; it.value = (it.pm ?? it.p) * o.odd - 1; }
       // კოეფიციენტი უცნობია: სამართლიანი კოეფიციენტი = 1 / ალბათობა; თუ ის ზღვარზე დაბალია — ფსონი ზედმეტად აშკარაა
-      else if (1 / it.p < minOdd) continue;
-      else it.est = 1 / it.p;
+      else if (!it.estLine && 1 / it.p < minOdd) continue;
+      else if (!it.estLine) it.est = 1 / it.p;
     }
     if (it.fam === 'ah' && it.label.includes('+')) continue; // „+1.5“ ფორა ორმაგ შანსს იმეორებს
     if ((it.fam === 'hgoals' || it.fam === 'agoals') && it.dir === 'o' && it.line === 0.5) continue; // გუნდის „0.5>“ გოლი Crystalbet-ზე არ არის
+    if ((it.fam === 'hyc' || it.fam === 'ayc') && it.line === 0.5) continue; // გუნდის „0.5>“ ყვითელი ქართულ ბუკმეკერებთან არ არის
     const k = it.fam + (it.dir || '') + (it.fam === 'ps' || it.fam === 'psot' || it.fam === 'pyc' ? it.label : '');
     const b = best[k];
     if (!b) { best[k] = it; continue; }

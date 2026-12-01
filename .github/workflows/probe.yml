@@ -10,20 +10,31 @@ jobs:
         shell: bash {0}
         run: |
           mkdir s && cd s
-          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
-          curl -sL -A "$UA" "http://ufcstats.com/statistics/events/completed?page=all" -o completed.html
-          curl -sL -A "$UA" "http://ufcstats.com/statistics/events/upcoming" -o upcoming.html
-          EV=$(grep -o 'https\?://\(www\.\)\?ufcstats.com/event-details/[a-z0-9]*' completed.html | sed -n 2p)
-          curl -sL -A "$UA" "$EV" -o event.html
-          FT=$(grep -o 'https\?://\(www\.\)\?ufcstats.com/fight-details/[a-z0-9]*' event.html | head -1)
-          curl -sL -A "$UA" "$FT" -o fight.html
-          FR=$(grep -o 'https\?://\(www\.\)\?ufcstats.com/fighter-details/[a-z0-9]*' event.html | head -1)
-          curl -sL -A "$UA" "$FR" -o fighter.html
-          UP=$(grep -o 'https\?://\(www\.\)\?ufcstats.com/event-details/[a-z0-9]*' upcoming.html | head -1)
-          curl -sL -A "$UA" "$UP" -o upevent.html
-          curl -sL -A "$UA" "https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard" -o espn_atp.json
-          curl -sL -A "$UA" "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard" -o espn_ufc.json
-          ls -la; head -c 600 completed.html
+          UA="Mozilla/5.0"
+          g(){ curl -sL -A "$UA" "$1" -o "$2"; echo "$2 $(wc -c < $2)"; }
+          g "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard?dates=20251101-20251130" sb_nov.json
+          g "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard?dates=2025" sb_2025.json
+          EV=$(python3 -c "import json;d=json.load(open('sb_nov.json'));print(d['events'][0]['id'])")
+          g "https://site.web.api.espn.com/apis/common/v3/sports/mma/ufc/summary?event=$EV" summary.json
+          g "https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/$EV?lang=en" core_event.json
+          C=$(python3 -c "import json;d=json.load(open('sb_nov.json'));c=d['events'][0]['competitions'][-1];print(c['id'], c['competitors'][0]['id'])")
+          set -- $C
+          g "https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/$EV/competitions/$1?lang=en" core_comp.json
+          g "https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/$EV/competitions/$1/competitors/$2/statistics?lang=en" core_stats.json
+          g "https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/$EV/competitions/$1/status?lang=en" core_status.json
+          g "https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/$EV/competitions/$1/odds?lang=en" core_odds.json
+          g "https://site.web.api.espn.com/apis/common/v3/sports/mma/athletes/$2" athlete.json
+          g "https://sports.core.api.espn.com/v2/sports/mma/athletes/$2?lang=en" core_athlete.json
+          g "https://sports.core.api.espn.com/v2/sports/mma/athletes/$2/eventlog?lang=en" eventlog.json
+          g "https://sports.core.api.espn.com/v2/sports/mma/athletes/$2/records?lang=en" records.json
+          g "https://site.web.api.espn.com/apis/common/v3/sports/mma/athletes/$2/fighthistory" fighthistory.json
+          g "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard" sb_now.json
+          g "https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard?dates=20251115" atp_day.json
+          TE=$(python3 -c "import json;d=json.load(open('atp_day.json'));print(d['events'][0]['id'])")
+          g "https://site.web.api.espn.com/apis/common/v3/sports/tennis/atp/summary?event=$TE" atp_summary.json
+          g "https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard" atp_now.json
+          g "https://site.api.espn.com/apis/site/v2/sports/tennis/wta/scoreboard" wta_now.json
+          ls -la
       - name: push to probe branch
         run: |
           cd s && git init -q && git checkout -q -b probe && git add . && git -c user.name=bot -c user.email=b@x commit -qm probe

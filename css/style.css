@@ -146,3 +146,10 @@ table.ctx{width:100%;border-collapse:collapse;font-size:13px}.ctx th{text-align:
 .tsplit details{background:var(--p2);border-radius:7px;padding:6px 8px;margin-top:6px}.tsplit summary{cursor:pointer;font-weight:600}.tsplit details span{background:var(--p1)}
 .nn{display:inline-block;min-width:26px;padding:1px 6px;border-radius:4px;background:#2a3140;text-align:center;font-weight:700;font-size:12px}
 .nn.p{background:#1e4d2b;color:#b9f5c8}.nn.n{background:#5a1f24;color:#ffc9cc}.nn.m{outline:1px solid #d4af37}.nn.k{background:#5a1f24;color:#ffc9cc;text-decoration:underline}
+.sports a{padding:6px 10px;border-radius:7px;color:var(--mu)}.sports a.on{background:var(--ac);color:#fff}.sports a:hover:not(.on){color:var(--tx)}
+.mrow.mma .tm small{display:block;color:var(--mu);font-size:10px;font-weight:400}
+.mrow.mma .teams .win{font-weight:700;color:#fff}.mrow.mma .sc.mma{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px}
+.mrow.mma .odds i small{display:block;color:var(--y);font-size:10px}
+.mteams.mma{display:flex;align-items:center;justify-content:center;gap:24px;margin:10px 0}.mteams.mma a{display:flex;flex-direction:column;align-items:center;gap:3px}.mteams.mma a.win b{color:var(--g)}.mteams.mma .vs{color:var(--mu);font-weight:700}
+.bar3.two i:nth-child(2){background:var(--ac)}
+.tbl.cmp td{text-align:center}.tbl.cmp th{text-align:center;color:var(--mu);font-weight:500}

@@ -1,6 +1,6 @@
 // ===================== ფსონების კატალოგი + AI ფსონები (შაბლონური ტექსტით) =====================
-import { CALIB } from './calib.js?v=202611301615';
-import { DB, S, scorerProbs } from './engine.js?v=202611301615';
+import { CALIB } from './calib.js?v=202612011202';
+import { DB, S, scorerProbs } from './engine.js?v=202612011202';
 
 const fmt1 = x => x == null ? '—' : (Math.round(x * 10) / 10).toString();
 export const tn = id => DB.teams[id]?.name || '#' + id;

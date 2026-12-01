@@ -2,8 +2,8 @@
 // Life Path — კლასიკური წესი: დღე, თვე, წელი ცალ-ცალკე იკვეცება (11/22 ჩერდება), მერე იკრიბება.
 // პირადი წელი — დაბადების დღე + თვე + მატჩის წელი. 11/22 რჩება, 33 → 6.
 // მნიშვნელობები: მირიანის ახსნა + კლასიკური. „ქულა“ — სპორტული შეფასება (−2…+2).
-import { DB } from './engine.js?v=202611301615';
-import { findClub, findPlayer } from './numerology.js?v=202611301615';
+import { DB } from './engine.js?v=202612011202';
+import { findClub, findPlayer } from './numerology.js?v=202612011202';
 
 const dsum = n => String(n).replace(/\D/g, '').split('').reduce((s, c) => s + +c, 0);
 const red = (n, keep = [11, 22]) => { const ch = [n]; while (n > 9 && !keep.includes(n)) { n = dsum(n); ch.push(n); } return { n, ch }; };

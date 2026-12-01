@@ -1,10 +1,10 @@
 // ===================== SportStats — ინტერფეისი =====================
-import { DB, indexData, predict, teamRows, aggregate, isFin, playerLines, playerTotals, refereeStats, injuriesNear } from './engine.js?v=202611301615';
-import { buildMarkets, aiPicks, explain, checkItem, tn, pickName, oddsFor, valuePicks, BOOK } from './markets.js?v=202611301615';
-import { traits, patterns, keyAbsences, standings, restInfo, motivation, coachInfo, scenarios } from './insights.js?v=202611301615';
-import { REL } from './reliability.js?v=202611301615';
-import { lifePath, personalYear, MEAN, K16, score, matchNum, teamDate, coachAt, playerDate } from './numsport.js?v=202611301615';
-import { NUM, loadNumerology, findClub, findPlayer, findPlayerAnywhere, base, combine, dayBase, fmtDate } from './numerology.js?v=202611301615';
+import { DB, indexData, predict, teamRows, aggregate, isFin, playerLines, playerTotals, refereeStats, injuriesNear } from './engine.js?v=202612011202';
+import { buildMarkets, aiPicks, explain, checkItem, tn, pickName, oddsFor, valuePicks, BOOK } from './markets.js?v=202612011202';
+import { traits, patterns, keyAbsences, standings, restInfo, motivation, coachInfo, scenarios } from './insights.js?v=202612011202';
+import { REL } from './reliability.js?v=202612011202';
+import { lifePath, personalYear, MEAN, K16, score, matchNum, teamDate, coachAt, playerDate } from './numsport.js?v=202612011202';
+import { NUM, loadNumerology, findClub, findPlayer, findPlayerAnywhere, base, combine, dayBase, fmtDate } from './numerology.js?v=202612011202';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -39,6 +39,7 @@ const TK = { legs: [] };
 try { TK.legs = JSON.parse(localStorage.getItem('ss_ticket') || '[]'); } catch (e) { }
 const saveTK = () => { try { localStorage.setItem('ss_ticket', JSON.stringify(TK.legs)); } catch (e) { } renderTicket(); };
 const legKey = l => l.fid + '|' + l.group + '|' + l.label;
+const legT = l => l.sport ? l.title : `${tn(l.f.h)}–${tn(l.f.a)}`;
 const addBtn = (f, it, group) => { const k = f.i + '|' + (group || it.group) + '|' + it.label; const on = TK.legs.some(l => legKey(l) === k);
   return `<button class="addb ${on ? 'on' : ''}" data-act="tk" data-fid="${f.i}" data-g="${esc(group || it.group)}" data-l="${esc(it.label)}" title="${on ? 'ბილეთიდან ამოღება' : 'ბილეთში დამატება'}">${on ? '✓' : '+'}</button>`; };
 function findItem(fid, group, label) {
@@ -54,22 +55,22 @@ function toggleLeg(fid, group, label) {
   const k = fid + '|' + group + '|' + label, i = TK.legs.findIndex(l => legKey(l) === k);
   if (i >= 0) TK.legs.splice(i, 1);
   else { const r = findItem(+fid, group, label); if (!r) return; const o = oddsFor(r.f, r.it);
-    TK.legs.push({ fid: +fid, group, label, fam: r.it.fam, dir: r.it.dir || '', line: r.it.line, p: r.it.p, odd: o && o.odd ? o.odd : null, plName: r.it.pl?.name, pick: pickName(r.it) }); }
+    TK.legs.push({ fid: +fid, title: `${tn(r.f.h)} – ${tn(r.f.a)}`, t: new Date(r.f.t).toISOString(), comp: compName(r.f.c), group, label, fam: r.it.fam, dir: r.it.dir || '', line: r.it.line, p: r.it.p, odd: o && o.odd ? o.odd : null, plName: r.it.pl?.name, pick: pickName(r.it) }); }
   saveTK();
 }
 function renderTicket() {
   let el = $('#ticket'); if (!el) { el = document.createElement('div'); el.id = 'ticket'; document.body.appendChild(el); }
-  const L = TK.legs.map(l => ({ ...l, f: DB.byId[l.fid] })).filter(l => l.f);
+  const L = TK.legs.map(l => ({ ...l, f: l.sport ? null : DB.byId[l.fid] })).filter(l => l.sport || l.f);
   if (!L.length) { el.innerHTML = ''; el.className = ''; return; }
   const open = el.classList.contains('open');
   const P0 = L.reduce((s, l) => s * l.p, 1), O = L.reduce((s, l) => s * (l.odd || 1 / l.p), 1), est = L.some(l => !l.odd);
   const sorted = [...L].sort((a, b) => a.p - b.p), weak = new Set(sorted.filter(l => l.p < 0.7 || (L.length >= 4 && l === sorted[0])).map(legKey));
-  const chk = L.map(l => { const r = findItem(l.fid, l.group, l.label); return r ? checkItem(l.f, { ...r.it, pl: r.it.pl }) : null; });
+  const chk = L.map(l => { if (l.sport) return l.res ?? null; const r = findItem(l.fid, l.group, l.label); return r ? checkItem(l.f, { ...r.it, pl: r.it.pl }) : null; });
   const ev = P0 * O;
   let warn = '';
   if (P0 < 0.3) warn += `<div class="tw bad">⚠️ ბილეთი მხოლოდ ${P(P0)}-ით დაჯდება — ზედმეტად გრძელია. სჯობს გაყო რამდენიმე ბილეთად (ვარიანტი ქვემოთაა) ან ამოიღე ყველაზე სუსტი ფსონი.</div>`;
   else if (P0 < 0.5) warn += `<div class="tw mid">ბილეთი ${P(P0)}-ით დაჯდება — საშუალო რისკი.</div>`;
-  if (weak.size) warn += `<div class="tw bad">🔻 ყველაზე სუსტი: ${sorted.filter(l => weak.has(legKey(l))).map(l => `${esc(tn(l.f.h))}–${esc(tn(l.f.a))}: ${esc(l.pick)} (${P(l.p)})`).join('; ')}</div>`;
+  if (weak.size) warn += `<div class="tw bad">🔻 ყველაზე სუსტი: ${sorted.filter(l => weak.has(legKey(l))).map(l => `${esc(legT(l))}: ${esc(l.pick)} (${P(l.p)})`).join('; ')}</div>`;
   // გაყოფის ვარიანტები ალბათობის დიაპაზონებით (თითო ფსონი მხოლოდ ერთ ბილეთში)
   let split = '';
   if (L.length >= 3 && P0 < 0.5) {
@@ -90,13 +91,13 @@ function renderTicket() {
       ['🔥 რისკიანი — 30–35%', pack(0.30)],
       ['🚀 ერთი გრძელი — 20–30%', longT()],
     ];
-    const tk = (g, i) => `<span>ბილეთი ${i + 1}: ${g.length} ფსონი · <b>${P(prob(g))}</b> · კოეფ. <b>${g.some(l => !l.odd) ? '~' : ''}${odds(g).toFixed(2)}</b><small>${g.map(l => `${esc(tn(l.f.h))}–${esc(tn(l.f.a))}: ${esc(l.pick)}`).join(' · ')}</small></span>`;
+    const tk = (g, i) => `<span>ბილეთი ${i + 1}: ${g.length} ფსონი · <b>${P(prob(g))}</b> · კოეფ. <b>${g.some(l => !l.odd) ? '~' : ''}${odds(g).toFixed(2)}</b><small>${g.map(l => `${esc(legT(l))}: ${esc(l.pick)}`).join(' · ')}</small></span>`;
     split = `<div class="tsplit"><b>🤖 გაყოფის ვარიანტები:</b>${variants.map(([t, gs]) => `<details${t.startsWith('🛡') ? ' open' : ''}><summary>${t} <span class="mut">(${gs.length} ბილეთი)</span></summary>${gs.map(tk).join('')}</details>`).join('')}</div>`;
   }
   el.className = open ? 'open' : '';
   el.innerHTML = `<button class="tkbtn" data-act="tkopen">🧾 ბილეთი <b>${L.length}</b> · ${P(P0)} · ${est ? '~' : ''}${O.toFixed(2)}</button>
     <div class="tkbody"><div class="tkhead"><h3>🧾 ჩემი ბილეთი</h3><button class="btn sm" data-act="tkclear">გასუფთავება</button><button class="btn sm" data-act="tkopen">✕</button></div>
-    ${L.map((l, i) => `<div class="tleg ${weak.has(legKey(l)) ? 'weak' : ''}"><a href="#/m/${l.fid}"><small>${dlabel(l.f.t)} ${hhmm(l.f.t)} · ${esc(compName(l.f.c))}</small><b>${esc(tn(l.f.h))} – ${esc(tn(l.f.a))}</b><span>${esc(l.pick)}</span></a>
+    ${L.map((l, i) => `<div class="tleg ${weak.has(legKey(l)) ? 'weak' : ''}">${l.sport ? `<a href="${esc(l.url)}"><small>${dlabel(Date.parse(l.t))} ${hhmm(Date.parse(l.t))} · ${esc(l.comp || '🥊 MMA')}</small><b>${esc(l.title)}</b><span>${esc(l.pick)}</span></a>` : `<a href="#/m/${l.fid}"><small>${dlabel(l.f.t)} ${hhmm(l.f.t)} · ${esc(compName(l.f.c))}</small><b>${esc(tn(l.f.h))} – ${esc(tn(l.f.a))}</b><span>${esc(l.pick)}</span></a>`}
       <span class="pct ${pcls(l.p)}">${P(l.p)}</span><span class="odd">${l.odd ? l.odd.toFixed(2) : '~' + (1 / l.p).toFixed(2)}</span>${relTag(l)}<span>${chk[i] == null ? '' : chk[i] ? '✅' : '❌'}</span>
       <button class="addb on" data-act="tk" data-fid="${l.fid}" data-g="${esc(l.group)}" data-l="${esc(l.label)}" title="ამოღება">✕</button></div>`).join('')}
     <div class="tsum"><span>ერთიანი ალბათობა <b>${P(P0)}</b></span><span>ჯამური კოეფ. <b>${est ? '~' : ''}${O.toFixed(2)}</b></span><span>სამართლიანი კოეფ. <b>${(1 / P0).toFixed(2)}</b></span>${!est ? `<span class="${ev >= 1 ? 'okc' : 'noc'}">${ev >= 1 ? `value +${Math.round((ev - 1) * 100)}%` : `ბუკმეკერის სასარგებლოდ ${Math.round((1 - ev) * 100)}%`}</span>` : ''}</div>

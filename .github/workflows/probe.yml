@@ -7,22 +7,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: fetch samples
+        shell: bash {0}
         run: |
           mkdir s && cd s
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
           curl -sL -A "$UA" "http://ufcstats.com/statistics/events/completed?page=all" -o completed.html
           curl -sL -A "$UA" "http://ufcstats.com/statistics/events/upcoming" -o upcoming.html
-          EV=$(grep -o 'http://ufcstats.com/event-details/[a-z0-9]*' completed.html | sed -n 2p)
+          EV=$(grep -o 'https\?://\(www\.\)\?ufcstats.com/event-details/[a-z0-9]*' completed.html | sed -n 2p)
           curl -sL -A "$UA" "$EV" -o event.html
-          FT=$(grep -o 'http://ufcstats.com/fight-details/[a-z0-9]*' event.html | head -1)
+          FT=$(grep -o 'https\?://\(www\.\)\?ufcstats.com/fight-details/[a-z0-9]*' event.html | head -1)
           curl -sL -A "$UA" "$FT" -o fight.html
-          FR=$(grep -o 'http://ufcstats.com/fighter-details/[a-z0-9]*' event.html | head -1)
+          FR=$(grep -o 'https\?://\(www\.\)\?ufcstats.com/fighter-details/[a-z0-9]*' event.html | head -1)
           curl -sL -A "$UA" "$FR" -o fighter.html
-          UP=$(grep -o 'http://ufcstats.com/event-details/[a-z0-9]*' upcoming.html | head -1)
+          UP=$(grep -o 'https\?://\(www\.\)\?ufcstats.com/event-details/[a-z0-9]*' upcoming.html | head -1)
           curl -sL -A "$UA" "$UP" -o upevent.html
           curl -sL -A "$UA" "https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard" -o espn_atp.json
           curl -sL -A "$UA" "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard" -o espn_ufc.json
-          ls -la
+          ls -la; head -c 600 completed.html
       - name: push to probe branch
         run: |
           cd s && git init -q && git checkout -q -b probe && git add . && git -c user.name=bot -c user.email=b@x commit -qm probe

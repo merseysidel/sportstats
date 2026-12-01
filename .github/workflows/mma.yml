@@ -31,6 +31,10 @@ jobs:
         env:
           MMA_FIRST_YEAR: ${{ github.event.inputs.first_year }}
         run: timeout 80m python scripts/fetch_mma.py
+      - name: მოდელი
+        run: |
+          pip install -q numpy
+          python scripts/mma_model.py > /dev/null
       - name: შენახვა რეპოში
         if: always()
         run: |
